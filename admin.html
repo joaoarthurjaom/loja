@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Painel da loja</title>
+<link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+<div class="app">
+  <aside class="menu">
+    <div class="menu-topo"><b id="menuNome">Painel da loja</b><small>Cadastro de produtos</small></div>
+    <nav>
+      <button data-aba="produtos" class="ativo">Produtos</button>
+      <button data-aba="categorias">Categorias</button>
+      <button data-aba="cupons">Cupons</button>
+      <button data-aba="config">Configurações da loja</button>
+      <button data-aba="importar">Importar / Exportar</button>
+      <button data-aba="publicar">Publicar online</button>
+    </nav>
+  </aside>
+  <div class="principal">
+    <header class="barra">
+      <span id="statusAlteracao" class="status"></span>
+      <div class="barra-acoes">
+        <a class="btn sec" id="btnPrevia" href="index.html?previa" target="_blank">Ver prévia</a>
+        <a class="btn sec" id="btnVerLoja" target="_blank" hidden>Abrir minha loja</a>
+        <button class="btn" id="btnPublicar">Publicar alterações</button>
+      </div>
+    </header>
+    <main id="tela"></main>
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-fundo"></div>
+  <div class="modal-caixa" id="modalCaixa"></div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<input type="file" id="arquivo" hidden>
+
+<script src="js/exemplo.js"></script>
+<script src="js/comum.js"></script>
+<script src="js/qrcode.js"></script>
+<script src="js/github.js"></script>
+<script src="dados/importado.js" onerror="window.LOJA_IMPORTADA=null"></script>
+<script src="js/bundle.js" onerror="window.SITE_FILES=null"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>

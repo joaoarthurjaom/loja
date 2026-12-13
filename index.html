@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Loja</title>
+<meta name="description" content="Catálogo online. Faça seu pedido pelo WhatsApp.">
+<meta name="theme-color" content="#b0306e">
+<link rel="stylesheet" href="css/loja.css">
+</head>
+<body>
+<div id="aviso" class="aviso" hidden></div>
+<header class="topo">
+  <div class="topo-in">
+    <a class="marca" href="#" id="marca"><span class="logo" id="logo"></span><span><b id="nomeLoja">Carregando…</b><small id="slogan"></small></span></a>
+    <div class="topo-acoes">
+      <button class="pilula" id="btnSobre" hidden><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0-7a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zm0 9c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5zm-6 5c0-1.2 2.6-3 6-3s6 1.8 6 3H6z"/></svg><span>Sobre nós</span></button>
+      <button class="pilula" id="btnCompartilhar"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 2 7.5 6.5l1.4 1.4L11 5.8V15h2V5.8l2.1 2.1 1.4-1.4L12 2zM5 10v11h14V10h-3v2h1v7H7v-7h1v-2H5z"/></svg><span>Compartilhar</span></button>
+      <button class="pilula redonda" id="abrirCarrinho" aria-label="Abrir sacola">
+        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M7 7V6a5 5 0 0 1 10 0v1h3l-1 14H5L4 7h3zm2 0h6V6a3 3 0 0 0-6 0v1zm-3 2 .8 10h10.4L18 9H6z"/></svg>
+        <span class="badge" id="qtdCarrinho" hidden>0</span>
+      </button>
+    </div>
+  </div>
+</header>
+<section id="banner" class="banner" hidden></section>
+
+<main class="conteudo">
+  <section id="fechada" class="fechada" hidden></section>
+  <p id="descricao" class="descricao"></p>
+  <div class="busca"><input id="busca" type="search" placeholder="Buscar produtos…" autocomplete="off"></div>
+  <nav id="categorias" class="categorias"></nav>
+  <section id="destaques" hidden><h2 id="tituloDestaques">Destaques</h2><div class="grade" id="gradeDestaques"></div></section>
+  <section><h2 id="tituloLista">Produtos</h2><div class="grade" id="grade"></div><p class="vazio" id="vazio" hidden>Nenhum produto encontrado.</p>
+    <div style="text-align:center;margin-top:18px"><button class="btn claro" id="verMais" hidden>Ver mais produtos</button></div></section>
+</main>
+
+<footer class="rodape" id="rodape"></footer>
+
+<!-- Produto -->
+<div class="modal" id="modalProduto" hidden>
+  <div class="modal-fundo" data-fechar></div>
+  <div class="modal-caixa produto-det" role="dialog" aria-modal="true">
+    <button class="fechar" data-fechar aria-label="Fechar">×</button>
+    <div id="detalhe"></div>
+  </div>
+</div>
+
+<!-- Sacola -->
+<div class="modal lateral" id="modalCarrinho" hidden>
+  <div class="modal-fundo" data-fechar></div>
+  <div class="modal-caixa" role="dialog" aria-modal="true">
+    <button class="fechar" data-fechar aria-label="Fechar">×</button>
+    <h2>Sua sacola</h2>
+    <div id="carrinho"></div>
+  </div>
+</div>
+
+<!-- Sobre nós -->
+<div class="modal" id="modalSobre" hidden>
+  <div class="modal-fundo" data-fechar></div>
+  <div class="modal-caixa sobre" role="dialog" aria-modal="true">
+    <button class="fechar" data-fechar aria-label="Fechar">×</button>
+    <div id="sobre"></div>
+  </div>
+</div>
+
+<a class="whats-flutuante" id="whatsFlutuante" target="_blank" rel="noopener" aria-label="Falar no WhatsApp" hidden><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path fill="currentColor" d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.6c-2 0-4-.5-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.6 10.6 0 1 1 16 26.6zm5.8-7.9c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2l-1 1.2c-.2.2-.4.2-.7.1a8.7 8.7 0 0 1-4.3-3.8c-.3-.6.3-.5.9-1.7.1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.8s1.2 3.3 1.4 3.5c.2.2 2.4 3.7 5.9 5.2 2.2.9 3 1 4.1.8.7-.1 1.9-.8 2.2-1.5.3-.8.3-1.4.2-1.5l-.6-.3z"/></svg></a>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="js/exemplo.js"></script>
+<script src="js/comum.js"></script>
+<script src="js/qrcode.js"></script>
+<script src="js/loja.js"></script>
+</body>
+</html>
