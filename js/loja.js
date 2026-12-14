@@ -12,7 +12,9 @@
   let busca = "";
   let carrinho = [];
   let cupomAplicado = "";
-  const cliente = { nome: "", telefone: "", cpf: "", tipoEntrega: "", endereco: "", pagamento: "", troco: "", obs: "" };
+  const cliente = { nome: "", telefone: "", cpf: "", tipoEntrega: "", endereco: "", cep: "", cidade: "", frete: null, pagamento: "", troco: "", obs: "" };
+  // Cotação do Melhor Envio: vale para um CEP + conteúdo da sacola (chave)
+  let cotacao = { chave: "", opcoes: [], carregando: false, erro: "" };
 
   const img = (p) => (!p ? "" : pendentes[p] || (baseRemota && !/^(https?:|data:)/.test(p) ? baseRemota + p : p));
   const bg = (p) => (p ? `background-image:url('${img(p).replace(/'/g, "%27")}')` : "");
@@ -299,8 +301,10 @@
       $("#carrinho").innerHTML = '<p class="vazio">Sua sacola está vazia.</p><button class="btn largo claro" data-fechar>Ver produtos</button>';
       return;
     }
-    if (!cliente.tipoEntrega) cliente.tipoEntrega = cfg.retirada && !cfg.entrega ? "retirada" : cfg.entrega && !cfg.retirada ? "entrega" : "";
-    const t = C.calcularPedido(dados, itens, { cupom: cupomAplicado, tipoEntrega: cliente.tipoEntrega });
+    const modos = modosEntrega(cfg);
+    if (!modos.some((m) => m.id === cliente.tipoEntrega)) cliente.tipoEntrega = modos.length === 1 ? modos[0].id : "";
+    prepararCotacao(itens);
+    const t = totaisPedido(itens);
     const pags = (cfg.pagamentos || []).filter(Boolean);
     const temCupons = (dados.cupons || []).some((c) => c.ativo !== false);
     $("#carrinho").innerHTML = `
@@ -318,6 +322,7 @@
       <div class="totais">
         <div><span>Subtotal</span><span>${C.dinheiro(t.subtotal)}</span></div>
         ${t.desconto > 0 ? `<div><span>Desconto</span><span>-${C.dinheiro(t.desconto)}</span></div>` : ""}
+        ${cliente.tipoEntrega === "envio" ? `<div><span>Frete</span><span>${t.semFrete ? "Informe o CEP" : t.freteGratis ? "Grátis" : C.dinheiro(t.entrega)}</span></div>` : ""}
         ${cliente.tipoEntrega === "entrega" ? `<div><span>Entrega</span><span>${t.aCombinar ? "A combinar" : t.entrega > 0 ? C.dinheiro(t.entrega) : "Grátis"}</span></div>` : ""}
         <div class="total"><span>Total</span><span>${C.dinheiro(t.total)}</span></div>
         ${cfg.entrega && C.num(cfg.entregaGratisAcima) && cliente.tipoEntrega === "entrega" && t.entrega > 0 ? `<small style="color:var(--muted)">Entrega grátis a partir de ${C.dinheiro(cfg.entregaGratisAcima)}</small>` : ""}
@@ -326,14 +331,14 @@
         <label for="nome">Seu nome *</label><input id="nome" value="${C.esc(cliente.nome)}" autocomplete="name">
         ${cfg.pedirTelefone ? `<label for="telefone">Telefone / WhatsApp</label><input id="telefone" type="tel" value="${C.esc(cliente.telefone)}" autocomplete="tel">` : ""}
         ${cfg.pedirCpf ? `<label for="cpf">CPF *</label><input id="cpf" inputmode="numeric" value="${C.esc(cliente.cpf)}" placeholder="000.000.000-00">` : ""}
-        ${cfg.retirada && cfg.entrega ? `<label>Como quer receber? *</label><div class="seg">
-          <button class="opcao${cliente.tipoEntrega === "retirada" ? " ativo" : ""}" data-te="retirada">Retirar na loja</button>
-          <button class="opcao${cliente.tipoEntrega === "entrega" ? " ativo" : ""}" data-te="entrega">Entrega${cfg.entregaACombinar ? " · a combinar" : C.num(cfg.taxaEntrega) ? " · " + C.dinheiro(cfg.taxaEntrega) : ""}</button></div>` : ""}
+        ${modos.length > 1 ? `<label>Como quer receber? *</label><div class="seg${modos.length > 2 ? " seg3" : ""}">
+          ${modos.map((m) => `<button class="opcao${cliente.tipoEntrega === m.id ? " ativo" : ""}" data-te="${m.id}">${C.esc(m.rotulo)}</button>`).join("")}</div>` : ""}
+        ${cliente.tipoEntrega === "envio" ? blocoEnvio(t) : ""}
         ${cliente.tipoEntrega === "entrega" ? `<label for="endereco">Endereço de entrega *</label><textarea id="endereco" rows="2" placeholder="Rua, número, bairro, complemento">${C.esc(cliente.endereco)}</textarea>${cfg.regioesEntrega ? `<small style="color:var(--muted)">${C.esc(cfg.regioesEntrega)}</small>` : ""}` : ""}
         ${cliente.tipoEntrega === "retirada" && cfg.endereco ? `<small style="color:var(--muted);display:block;margin-top:6px">Retirada em: ${C.esc(cfg.endereco)}</small>` : ""}
         ${pags.length ? `<label for="pagamento">Forma de pagamento *</label><select id="pagamento"><option value="">Selecione…</option>${pags.map((p) => `<option ${cliente.pagamento === p ? "selected" : ""}>${C.esc(p)}</option>`).join("")}</select>` : ""}
         ${/dinheiro/i.test(cliente.pagamento) ? `<label for="troco">Troco para quanto?</label><input id="troco" value="${C.esc(cliente.troco)}" placeholder="Ex.: 100,00">` : ""}
-        ${/pix/i.test(cliente.pagamento) ? blocoPix(t) : ""}
+        ${/pix/i.test(cliente.pagamento) ? (t.semFrete ? '<div class="pix-box"><small>O QR Code do Pix aparece depois que você escolher o frete.</small></div>' : blocoPix(t)) : ""}
         <label for="obs">Observação</label><textarea id="obs" rows="2">${C.esc(cliente.obs)}</textarea>
       </div>
       ${t.abaixoMinimo ? `<div class="erro" style="margin-top:12px">Pedido mínimo de ${C.dinheiro(t.minimo)}</div>` : ""}
@@ -343,7 +348,7 @@
   }
 
   function lerCliente() {
-    ["nome", "telefone", "cpf", "endereco", "pagamento", "troco", "obs"].forEach((k) => { const el = document.getElementById(k); if (el) cliente[k] = el.value.trim(); });
+    ["nome", "telefone", "cpf", "endereco", "cep", "pagamento", "troco", "obs"].forEach((k) => { const el = document.getElementById(k); if (el) cliente[k] = el.value.trim(); });
   }
 
   function enviarPedido() {
@@ -353,10 +358,15 @@
     const erro = (m) => { $("#erroPedido").textContent = m; };
     if (!cliente.nome) return erro("Informe seu nome.");
     if (cfg.pedirCpf && C.digitos(cliente.cpf).length !== 11) return erro("Informe um CPF válido (11 dígitos).");
-    if ((cfg.retirada || cfg.entrega) && !cliente.tipoEntrega) return erro("Escolha retirada ou entrega.");
+    if (modosEntrega(cfg).length && !cliente.tipoEntrega) return erro("Escolha como quer receber.");
     if (cliente.tipoEntrega === "entrega" && !cliente.endereco) return erro("Informe o endereço de entrega.");
+    if (cliente.tipoEntrega === "envio") {
+      if (C.digitos(cliente.cep).length !== 8) return erro("Informe o CEP para calcular o frete.");
+      if (!freteValido(itens)) return erro("Escolha uma opção de frete.");
+      if (!cliente.endereco) return erro("Informe o endereço completo (rua, número, bairro).");
+    }
     if ((cfg.pagamentos || []).length && !cliente.pagamento) return erro("Escolha a forma de pagamento.");
-    const t = C.calcularPedido(dados, itens, { cupom: cupomAplicado, tipoEntrega: cliente.tipoEntrega });
+    const t = totaisPedido(itens);
     if (t.abaixoMinimo) return erro("Pedido mínimo de " + C.dinheiro(t.minimo));
     const numero = C.whatsNumero(cfg.whatsapp);
     if (!numero) return erro("A loja ainda não configurou o WhatsApp.");
@@ -370,7 +380,94 @@
       ${pix}
       <p style="color:var(--muted);font-size:13px">Se o WhatsApp não abriu, <a href="https://wa.me/${numero}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">clique aqui</a>.</p>
       <button class="btn largo claro" data-fechar>Voltar à loja</button>`;
-    cliente.codigo = ""; codigoAtual = "";
+    cliente.codigo = ""; codigoAtual = ""; cliente.frete = null; cotacao = { chave: "", opcoes: [], carregando: false, erro: "" };
+  }
+
+  // ---------- Entrega: retirada, entrega local e envio pelo Melhor Envio ----------
+  function modosEntrega(cfg) {
+    const envio = C.envioAtivo(cfg);
+    const m = [];
+    if (cfg.retirada) m.push({ id: "retirada", rotulo: "Retirar na loja" });
+    if (cfg.entrega) m.push({ id: "entrega", rotulo: (envio ? "Entrega local" : "Entrega") + (cfg.entregaACombinar ? " · a combinar" : C.num(cfg.taxaEntrega) ? " · " + C.dinheiro(cfg.taxaEntrega) : "") });
+    if (envio) m.push({ id: "envio", rotulo: "Enviar para outra cidade" });
+    return m;
+  }
+  const chaveCotacao = (itens) => C.digitos(cliente.cep) + "|" + itens.map((i) => i.chave + ":" + i.qtd).join(",");
+  const freteValido = (itens) => !!(cliente.frete && cotacao.chave === chaveCotacao(itens) && cotacao.opcoes.some((o) => o.id === cliente.frete.id));
+  function totaisPedido(itens) {
+    const envio = cliente.tipoEntrega === "envio";
+    return C.calcularPedido(dados, itens, { cupom: cupomAplicado, tipoEntrega: cliente.tipoEntrega, frete: envio && freteValido(itens) ? cliente.frete : null });
+  }
+  // Se o CEP ou a sacola mudaram, a cotação antiga não vale: busca de novo
+  function prepararCotacao(itens) {
+    if (cliente.tipoEntrega !== "envio") return;
+    const chave = chaveCotacao(itens);
+    if (cotacao.chave === chave) return;
+    if (C.digitos(cliente.cep).length === 8) calcularFrete(itens);
+    else { cotacao = { chave: "", opcoes: [], carregando: false, erro: "" }; cliente.frete = null; }
+  }
+  async function calcularFrete(itens) {
+    const cfg = dados.config;
+    const chave = chaveCotacao(itens);
+    cotacao = { chave, opcoes: [], carregando: true, erro: "" };
+    const cep = C.digitos(cliente.cep);
+    buscarCidade(cep);
+    try {
+      const r = await fetch(String(cfg.envioUrl).trim(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cep, produtos: C.produtosFrete(itens, cfg) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.erro || "erro " + r.status);
+      if (cotacao.chave !== chave) return;          // o cliente mudou algo enquanto calculava
+      cotacao.opcoes = j.opcoes || [];
+      if (!cotacao.opcoes.length) cotacao.erro = "Nenhuma transportadora atende esse CEP. Fale com a loja pelo WhatsApp.";
+      const anterior = cliente.frete && cotacao.opcoes.find((o) => o.id === cliente.frete.id);
+      cliente.frete = anterior || cotacao.opcoes[0] || null;
+    } catch (e) {
+      if (cotacao.chave !== chave) return;
+      cotacao.erro = "Não foi possível calcular o frete agora (" + e.message + "). Tente de novo ou fale com a loja.";
+      cliente.frete = null;
+    }
+    cotacao.carregando = false;
+    atualizarSacolaAberta();
+  }
+  let cidadeCep = "";
+  async function buscarCidade(cep) {
+    if (cidadeCep === cep) return;
+    cidadeCep = cep; cliente.cidade = "";
+    try {
+      const j = await (await fetch("https://viacep.com.br/ws/" + cep + "/json/")).json();
+      if (cidadeCep !== cep || j.erro) return;
+      if (!$("#modalCarrinho").hidden) lerCliente();
+      cliente.cidade = (j.bairro ? j.bairro + ", " : "") + j.localidade + "/" + j.uf;
+      if (!cliente.endereco && j.logradouro) cliente.endereco = j.logradouro + ", ";
+      atualizarSacolaAberta(true);
+    } catch (e) { /* sem cidade: o cliente digita o endereço */ }
+  }
+  function atualizarSacolaAberta(jaLido) {
+    if ($("#modalCarrinho").hidden) return;
+    const foco = document.activeElement && document.activeElement.id;
+    if (!jaLido) lerCliente();
+    renderCarrinho();
+    if (foco && document.getElementById(foco)) document.getElementById(foco).focus();
+  }
+  function blocoEnvio(t) {
+    const cfg = dados.config;
+    const extra = C.num(cfg.envioPrazoExtra) || 0;
+    const ops = cotacao.opcoes;
+    return `<div class="envio-box">
+      <label for="cep">CEP de entrega *</label>
+      <div class="linha-cupom"><input id="cep" inputmode="numeric" maxlength="9" value="${C.esc(C.formatarCep(cliente.cep))}" placeholder="00000-000" autocomplete="postal-code"><button class="btn claro" id="calcFrete">Calcular frete</button></div>
+      <a class="mini-link" href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noopener">Não sei meu CEP</a>
+      ${cliente.cidade ? `<div class="envio-cidade">Entrega em <b>${C.esc(cliente.cidade)}</b></div>` : ""}
+      ${cotacao.carregando ? '<div class="envio-msg">Calculando o frete…</div>' : ""}
+      ${cotacao.erro ? `<div class="erro">${C.esc(cotacao.erro)}</div>` : ""}
+      ${ops.length && !cotacao.carregando ? `<div class="fretes">${ops.map((o) => `<label class="frete${cliente.frete && cliente.frete.id === o.id ? " ativo" : ""}"><input type="radio" name="frete" value="${C.esc(o.id)}" ${cliente.frete && cliente.frete.id === o.id ? "checked" : ""}>
+        <span class="frete-nome">${C.esc(C.nomeFrete(o))}${o.prazo ? `<small>até ${C.prazoFrete(o.prazo, cfg)} dias úteis</small>` : ""}</span>
+        <b>${t.freteGratis ? "Grátis" : C.dinheiro(o.preco)}</b></label>`).join("")}</div>
+        ${extra ? `<small class="muted">O prazo já inclui ${extra} dia(s) para separarmos o pedido.</small>` : ""}
+        ${C.num(cfg.envioGratisAcima) && !t.freteGratis ? `<small class="muted">Frete grátis a partir de ${C.dinheiro(cfg.envioGratisAcima)}</small>` : ""}` : ""}
+      ${cfg.envioTexto ? `<small class="muted">${C.esc(cfg.envioTexto)}</small>` : ""}
+      <label for="endereco">Endereço completo *</label><textarea id="endereco" rows="2" placeholder="Rua, número e complemento">${C.esc(cliente.endereco)}</textarea>
+    </div>`;
   }
 
   // ---------- Pix com QR Code ----------
@@ -457,11 +554,20 @@
       return;
     }
     if (el.dataset.te) { lerCliente(); cliente.tipoEntrega = el.dataset.te; renderCarrinho(); return; }
+    if (el.id === "calcFrete") { lerCliente(); if (C.digitos(cliente.cep).length !== 8) { toast("Digite o CEP com 8 números"); return; } cotacao.chave = ""; renderCarrinho(); return; }
     if (el.id === "aplicarCupom") { lerCliente(); cupomAplicado = $("#cupom").value.trim().toUpperCase(); renderCarrinho(); return; }
     if (el.id === "enviar") return enviarPedido();
   });
   document.addEventListener("change", (e) => {
     if (e.target.id === "pagamento") { lerCliente(); renderCarrinho(); }
+    if (e.target.name === "frete") { lerCliente(); cliente.frete = cotacao.opcoes.find((o) => String(o.id) === e.target.value) || null; renderCarrinho(); }
+  });
+  // CEP: formata enquanto digita e calcula sozinho ao completar 8 números
+  document.addEventListener("input", (e) => {
+    if (e.target.id !== "cep") return;
+    const d = C.digitos(e.target.value).slice(0, 8);
+    e.target.value = C.formatarCep(d);
+    if (d.length === 8 && d !== C.digitos(cliente.cep)) { lerCliente(); renderCarrinho(); }
   });
   $("#busca").addEventListener("input", (e) => { busca = e.target.value.trim(); render(); });
   document.addEventListener("keydown", (e) => {

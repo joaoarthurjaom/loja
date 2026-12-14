@@ -42,7 +42,16 @@ window.LOJA_EXEMPLO = {
     tituloDestaques: "Destaques",
     entregaACombinar: false,
     pedirCpf: false,
-    dominio: ""
+    dominio: "",
+    envioAtivo: false,
+    envioUrl: "",
+    envioPesoPadrao: 0.2,
+    envioAltura: 5,
+    envioLargura: 12,
+    envioComprimento: 17,
+    envioPrazoExtra: 1,
+    envioGratisAcima: null,
+    envioTexto: ""
   },
   categorias: [
     { id: "c1", nome: "Lábios", ativa: true },

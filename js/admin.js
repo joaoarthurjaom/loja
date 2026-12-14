@@ -146,6 +146,30 @@
   const chave = (attrs, marcado) => `<label class="chave"><input type="checkbox" ${attrs} ${marcado ? "checked" : ""}><span></span></label>`;
   const nomeCat = (id) => (D().categorias.find((c) => c.id === id) || {}).nome || "";
   const fmtNum = (v) => (C.num(v) === null ? "" : String(C.num(v)).replace(".", ","));
+  const gramas = (kg) => (C.num(kg) === null ? "" : String(Math.round(C.num(kg) * 1000)));
+
+  // Testa o serviço de frete (Cloudflare Worker) com um CEP e um item de 50 reais do tamanho padrão
+  async function testarFrete() {
+    const c = D().config, res = $("#resFrete");
+    const cep = C.digitos($("#cepTeste").value);
+    const url = String(c.envioUrl || "").trim();
+    res.style.color = "";
+    if (!/^https:\/\/\S+$/.test(url)) { res.textContent = "Cole antes o endereço do serviço (começa com https://)."; return; }
+    if (cep.length !== 8) { res.textContent = "Digite um CEP com 8 números."; return; }
+    res.textContent = "Calculando…";
+    try {
+      const itens = [{ p: { id: "teste" }, pid: "teste", preco: 50, qtd: 1 }];
+      const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cep, produtos: C.produtosFrete(itens, c) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.erro || "o serviço respondeu " + r.status);
+      if (!(j.opcoes || []).length) { res.textContent = "O serviço funcionou, mas nenhuma transportadora atende esse CEP."; return; }
+      res.style.color = "var(--green)";
+      res.innerHTML = "✓ Funcionando! Um item de R$ 50 do tamanho padrão:<br>" + j.opcoes.map((o) => `${esc(C.nomeFrete(o))}: <b>${C.dinheiro(o.preco)}</b>${o.prazo ? ` · até ${C.prazoFrete(o.prazo, c)} dias úteis` : ""}`).join("<br>");
+    } catch (e) {
+      res.style.color = "var(--red)";
+      res.textContent = "Não funcionou: " + (e.message === "Failed to fetch" ? "não consegui acessar o endereço (confira se está certo e se o Worker foi publicado com Deploy)" : e.message);
+    }
+  }
   const fmtDin = (v) => (C.num(v) === null ? "" : C.num(v).toFixed(2).replace(".", ","));
 
   function escolherArquivo(accept, multiplo) {
@@ -305,6 +329,11 @@
           <div class="campo c4"><label>Preço promocional (R$)</label><input id="pPromo" inputmode="decimal" value="${fmtDin(p.precoPromo)}" placeholder="opcional"><small>Aparece com o preço antigo riscado.</small></div>
           <div class="campo c4"><label>Estoque</label><input id="pEstoque" inputmode="numeric" value="${fmtNum(p.estoque)}" placeholder="sem controle" ${p.variacoes.length ? "disabled" : ""}><small>${p.variacoes.length ? "Controlado em cada opção abaixo." : "Vazio = sem controle de estoque."}</small></div>
           <div class="campo"><label>Descrição</label><textarea id="pDesc" rows="4">${esc(p.descricao)}</textarea></div>
+          ${D().config.envioAtivo ? `<div class="campo c3"><label>Peso (g)</label><input id="pPeso" inputmode="numeric" value="${esc(gramas(p.peso))}" placeholder="${esc(gramas(D().config.envioPesoPadrao))}"></div>
+          <div class="campo c3"><label>Altura (cm)</label><input id="pAltura" inputmode="decimal" value="${fmtNum(p.altura)}" placeholder="${fmtNum(D().config.envioAltura)}"></div>
+          <div class="campo c3"><label>Largura (cm)</label><input id="pLargura" inputmode="decimal" value="${fmtNum(p.largura)}" placeholder="${fmtNum(D().config.envioLargura)}"></div>
+          <div class="campo c3"><label>Comprimento (cm)</label><input id="pComp" inputmode="decimal" value="${fmtNum(p.comprimento)}" placeholder="${fmtNum(D().config.envioComprimento)}"></div>
+          <div class="campo c12" style="margin-top:-8px"><small class="muted">Para o frete. Vazio = usa o padrão da loja (em cinza).</small></div>` : ""}
           <div class="campo c6"><div class="linha-chave">${chave('id="pAtivo"', p.ativo !== false)} <span>Visível na loja</span></div></div>
           <div class="campo c6"><div class="linha-chave">${chave('id="pDestaque"', !!p.destaque)} <span>Mostrar em Destaques</span></div></div>
           <div class="sep">Variações <span class="muted small" style="font-weight:400">(cores, tons, tamanhos… cada uma pode ter preço e estoque próprios)</span></div>
@@ -328,6 +357,11 @@
       p.precoPromo = C.num($("#pPromo").value);
       p.estoque = p.variacoes.length ? null : C.num($("#pEstoque").value);
       p.descricao = $("#pDesc").value.trim();
+      if ($("#pPeso")) {
+        const g = C.num($("#pPeso").value);
+        p.peso = g === null ? null : g / 1000;
+        p.altura = C.num($("#pAltura").value); p.largura = C.num($("#pLargura").value); p.comprimento = C.num($("#pComp").value);
+      }
       p.ativo = $("#pAtivo").checked;
       p.destaque = $("#pDestaque").checked;
       p.variacaoNome = $("#pVarNome").value.trim();
@@ -463,6 +497,7 @@
     const c = D().config;
     const txt = (k, rot, extra = "", classe = "c6", dica = "") => `<div class="campo ${classe}"><label>${rot}</label><input data-c="${k}" value="${esc(c[k])}" ${extra}>${dica ? `<small>${dica}</small>` : ""}</div>`;
     const dinh = (k, rot, dica = "", classe = "c4") => `<div class="campo ${classe}"><label>${rot}</label><input data-c="${k}" data-tipo="num" inputmode="decimal" value="${fmtDin(c[k])}">${dica ? `<small>${dica}</small>` : ""}</div>`;
+    const numero = (k, rot, dica = "", classe = "c3") => `<div class="campo ${classe}"><label>${rot}</label><input data-c="${k}" data-tipo="num" inputmode="decimal" value="${esc(fmtNum(c[k]))}">${dica ? `<small>${dica}</small>` : ""}</div>`;
     const sw = (k, rot) => `<div class="campo c6"><div class="linha-chave">${chave(`data-c="${k}" data-tipo="bool"`, !!c[k])} <span>${rot}</span></div></div>`;
     const PAGS = ["Pix", "Dinheiro", "Cartão de crédito", "Cartão de débito", "Boleto", "Transferência", "Link de pagamento"];
     const extras = (c.pagamentos || []).filter((p) => !PAGS.includes(p));
@@ -514,6 +549,34 @@
         ${dinh("pedidoMinimo", "Pedido mínimo (R$)", "Vazio = sem mínimo")}
         ${txt("regioesEntrega", "Regiões atendidas / prazo", 'placeholder="Ex.: Entregamos em toda a cidade em até 24h"', "c12")}
       </div></div>
+      <div class="painel"><h3>Envio para outras cidades e estados (Melhor Envio)</h3>
+        <p class="muted small" style="margin-top:-4px">O cliente digita o CEP na sacola, o site mostra os fretes do Melhor Envio (Correios, Jadlog, Loggi…) com preço e prazo, e o valor entra no total e no Pix. A etiqueta você compra depois no painel do Melhor Envio, como já faz hoje.</p>
+        <div class="form-grade">
+        ${sw("envioAtivo", "Oferecer envio para outras cidades")}
+        ${txt("envioUrl", "Endereço do serviço de frete", 'placeholder="https://frete-loja.seunome.workers.dev" autocomplete="off"', "c12", "É o endereço do Cloudflare Worker (veja o passo a passo abaixo).")}
+        <div class="campo c3"><label>Peso padrão por item (g)</label><input data-c="envioPesoPadrao" data-tipo="gramas" inputmode="numeric" value="${esc(gramas(c.envioPesoPadrao))}"><small>Já com a embalagem.</small></div>
+        ${numero("envioAltura", "Altura (cm)")}
+        ${numero("envioLargura", "Largura (cm)")}
+        ${numero("envioComprimento", "Comprimento (cm)")}
+        <div class="campo c12"><small class="muted">Medidas usadas para produtos sem peso/medidas próprios (dá para definir em cada produto). O Melhor Envio junta tudo numa caixa e calcula.</small></div>
+        ${numero("envioPrazoExtra", "Dias para postar", "Somados ao prazo da transportadora.", "c4")}
+        ${dinh("envioGratisAcima", "Frete grátis a partir de (R$)", "Vazio = nunca grátis. Você paga o frete.")}
+        ${txt("envioTexto", "Aviso para o cliente", 'placeholder="Ex.: Postamos em até 1 dia útil após o pagamento"', "c4")}
+        <div class="campo c12"><label>Testar</label><div style="display:flex;gap:8px;max-width:420px"><input id="cepTeste" inputmode="numeric" placeholder="CEP de destino, ex.: 01001-000"><button class="btn sec" id="testarFrete">Calcular</button></div><div id="resFrete" class="muted small" style="margin-top:6px"></div></div>
+        </div>
+        <details style="margin-top:10px"><summary><b>Passo a passo para ligar (uma vez só, grátis)</b></summary><ol class="passos" style="margin-top:8px">
+          <li><b>Token do Melhor Envio:</b> entre em <a href="https://app.melhorenvio.com.br" target="_blank" rel="noopener">app.melhorenvio.com.br</a> → menu <i>Integrações</i> → <i>Permissões de acesso</i> → <i>Gerar novo token</i>. Dê um nome (ex.: Site) e marque <b>só</b> a permissão <b>shipping-calculate</b> (cotação de fretes). Copie o token.</li>
+          <li><b>Conta na Cloudflare:</b> crie em <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com/sign-up</a> (grátis, sem cartão).</li>
+          <li><b>Criar o serviço:</b> no menu <i>Workers &amp; Pages</i> → <i>Create</i> → <i>Create Worker</i> (modelo "Hello World"), dê o nome <b>frete-loja</b> e clique em <i>Deploy</i>. Depois clique em <i>Edit code</i>, apague tudo, cole o código (botão abaixo) e clique em <i>Deploy</i>.
+            <div style="margin-top:6px"><button class="btn sec peq" id="copiarWorker">Copiar código do serviço</button></div></li>
+          <li><b>Variáveis:</b> no Worker, <i>Settings</i> → <i>Variables and Secrets</i> → <i>Add</i>:<br>
+            <code>ME_TOKEN</code> (tipo <b>Secret</b>) = o token do passo 1<br>
+            <code>CEP_ORIGEM</code> = o CEP de onde você posta (ex.: 30170131)<br>
+            <code>EMAIL</code> = seu e-mail (o Melhor Envio pede para identificar quem consulta)<br>
+            Clique em <i>Deploy</i> para salvar.</li>
+          <li><b>Aqui no painel:</b> cole o endereço do Worker (aparece no topo dele, termina em <i>.workers.dev</i>) no campo acima, ligue a chave "Oferecer envio" e teste com um CEP de outra cidade. Depois, publique a loja.</li>
+        </ol><p class="muted small">O token fica guardado só na Cloudflare, nunca no site. Ele só consegue fazer cotações: não compra etiquetas nem mexe no seu saldo.</p></details>
+      </div>
       <div class="painel"><h3>Pagamento</h3><div class="form-grade">
         <div class="campo"><label>Formas aceitas</label><div style="display:flex;flex-wrap:wrap;gap:6px 18px">
           ${PAGS.map((p) => `<label class="linha-chave" style="padding:2px 0">${chave(`data-pag="${esc(p)}"`, (c.pagamentos || []).includes(p))} ${esc(p)}</label>`).join("")}</div></div>
@@ -538,7 +601,7 @@
       const ev = el.type === "color" || el.type === "checkbox" ? "change" : "input";
       el.addEventListener(ev, () => {
         const k = el.dataset.c;
-        c[k] = el.dataset.tipo === "bool" ? el.checked : el.dataset.tipo === "num" ? C.num(el.value) : el.value.trim();
+        c[k] = el.dataset.tipo === "bool" ? el.checked : el.dataset.tipo === "num" ? C.num(el.value) : el.dataset.tipo === "gramas" ? (C.num(el.value) === null ? null : C.num(el.value) / 1000) : el.value.trim();
         if (el.type === "color") el.nextElementSibling.textContent = el.value;
         salvar();
       });
@@ -558,6 +621,14 @@
         <div>QR Code de teste de <b>R$ 1,00</b>. Leia com o app do seu banco e confira se aparece o seu nome antes de usar.<br><span style="word-break:break-all;font-family:Consolas,monospace;font-size:11px">${esc(codigo)}</span></div></div>`;
     };
     $$("[data-c]").forEach((el) => el.addEventListener(el.tagName === "SELECT" ? "change" : "input", testarPix));
+    $("#testarFrete").onclick = testarFrete;
+    $("#copiarWorker").onclick = async () => {
+      const b64 = window.SITE_FILES && window.SITE_FILES["worker/frete-melhorenvio.js"];
+      if (!b64) return toast("Código não encontrado. Abra o arquivo worker/frete-melhorenvio.js da pasta da loja.", true);
+      const codigo = new TextDecoder().decode(Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)));
+      try { await navigator.clipboard.writeText(codigo); toast("Código copiado. Cole no editor do Worker."); }
+      catch (e) { modal(`<h3>Código do serviço de frete</h3><p class="muted small">Selecione tudo (Ctrl+A), copie (Ctrl+C) e cole no editor do Worker.</p><textarea style="width:100%;height:50vh;font-family:Consolas,monospace;font-size:12px" readonly>${esc(codigo)}</textarea><div class="modal-rodape"><button class="btn" onclick="document.getElementById('modal').hidden=true;document.body.style.overflow=''">Fechar</button></div>`); }
+    };
     testarPix();
     const salvarPags = () => {
       const marcadas = $$("[data-pag]").filter((x) => x.checked).map((x) => x.dataset.pag);
@@ -1082,6 +1153,21 @@
     const px = C.codigoPix({ chavePix: "(31) 99260-0367", tipoChavePix: "telefone", pixNome: "Make Up 10", pixCidade: "Belo Horizonte" }, 61.82, "PEDABC123");
     ok("Pix com telefone e valor", px.includes("0014br.gov.bcb.pix0114+5531992600367") && px.includes("540561.82") && px.includes("5910MAKE UP 10") && px.includes("6014BELO HORIZONTE") && px.includes("62130509PEDABC123") && C.crc16(px.slice(0, -4)) === px.slice(-4));
     ok("domínio normalizado", C.dominioValido("https://www.MakeUpMais.com.br/") === "makeupmais.com.br" && C.dominioValido("loja") === "" && C.dominioValido("x.github.io") === "");
+    {
+      const cfgE = Object.assign({}, window.LOJA_EXEMPLO.config, { envioAtivo: true, envioUrl: "https://x.workers.dev", envioGratisAcima: 300, envioPrazoExtra: 1 });
+      const dE = { config: cfgE, cupons: [] };
+      const itE = [{ p: { id: "a", peso: 0.05 }, pid: "a", preco: 40, qtd: 2 }, { p: { id: "b" }, pid: "b", preco: 10, qtd: 1 }];
+      const semF = C.calcularPedido(dE, itE, { tipoEntrega: "envio" });
+      const comF = C.calcularPedido(dE, itE, { tipoEntrega: "envio", frete: { id: 1, nome: "PAC", empresa: "Correios", preco: 23.5, prazo: 6 } });
+      ok("frete soma no total", semF.semFrete && semF.total === 90 && !comF.semFrete && Math.abs(comF.total - 113.5) < 1e-9);
+      const pf = C.produtosFrete(itE, cfgE);
+      ok("medidas do frete", pf[0].peso === 0.05 && pf[1].peso === 0.2 && pf[1].altura === 5 && pf[0].qtd === 2 && pf[0].valor === 40);
+      const gr = C.calcularPedido(dE, [{ p: { id: "a" }, pid: "a", preco: 400, qtd: 1 }], { tipoEntrega: "envio", frete: { id: 1, preco: 30 } });
+      ok("frete grátis acima do valor", gr.freteGratis && gr.total === 400);
+      const msgE = C.mensagemPedido(dE, [{ nome: "Batom", preco: 40, qtd: 2 }], { nome: "Ana", tipoEntrega: "envio", frete: { id: 1, nome: "PAC", empresa: "Correios", preco: 23.5, prazo: 6 }, endereco: "Rua A, 10", cidade: "Sé, São Paulo/SP", cep: "01001000" }, comF);
+      ok("mensagem com frete", msgE.includes("Frete: Correios PAC - R$") && msgE.includes("até 7 dias úteis") && msgE.includes("São Paulo/SP - CEP 01001-000"));
+      ok("envio só ativa com endereço https", C.envioAtivo(cfgE) && !C.envioAtivo(Object.assign({}, cfgE, { envioUrl: "http://x" })));
+    }
     ok("Pix CPF só dígitos", C.chavePix("123.456.789-09", "cpf") === "12345678909" && C.validarChavePix("123", "cpf") !== "");
     ok("Pix sem chave não gera", C.codigoPix({ chavePix: "", tipoChavePix: "cpf" }, 10) === "" && !C.pixAtivo({ chavePix: "x@y.com", tipoChavePix: "" }));
     try { const q = qrcode(0, "M"); q.addData(px); q.make(); ok("QR Code gerado", q.getModuleCount() >= 21); } catch (e) { ok("QR Code gerado", false); }
